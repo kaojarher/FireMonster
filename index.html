@@ -1,0 +1,521 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<title>紓壓打打打</title>
+<style>
+    body, html {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        overflow: hidden;
+        background-color: #000;
+        user-select: none;
+        -webkit-user-select: none;
+        font-family: "Arial Black", Impact, sans-serif;
+    }
+
+    #game-wrapper {
+        position: relative;
+        width: 100vw;
+        height: 100vh;
+        overflow: hidden;
+    }
+
+    /* 背景圖層 */
+    #game-bg {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        background-size: cover;
+        background-position: center;
+        z-index: 1;
+        transform: scale(1.01);
+        transition: background-image 0.2s ease;
+    }
+
+    /* Canvas 特效層 */
+    #fx-canvas {
+        position: absolute;
+        top: 0;
+        left: 0;
+        width: 100%;
+        height: 100%;
+        z-index: 2;
+        cursor: crosshair;
+    }
+
+    /* === 頂部資產列 === */
+    #top-hud {
+        position: absolute;
+        top: 15px;
+        left: 50%;
+        transform: translateX(-50%);
+        z-index: 3;
+        background: rgba(0, 0, 0, 0.65);
+        border: 2px solid #ffcc00;
+        border-radius: 20px;
+        padding: 6px 20px;
+        color: #fff;
+        font-size: 18px;
+        text-shadow: 0 2px 4px #000;
+        box-shadow: 0 4px 10px rgba(0,0,0,0.5);
+        pointer-events: none;
+        white-space: nowrap;
+    }
+    #top-hud span {
+        color: #ffcc00;
+        font-weight: bold;
+    }
+
+    /* === 右上角：控制功能區塊 === */
+    #control-container {
+        position: absolute;
+        top: 15px;
+        right: 15px;
+        z-index: 4;
+        display: flex;
+        gap: 8px;
+    }
+
+    .menu-btn {
+        background: linear-gradient(180deg, #33b5e5 0%, #0099cc 100%);
+        border: 2px solid #fff;
+        border-radius: 10px;
+        color: white;
+        padding: 8px 14px;
+        font-size: 13px;
+        font-weight: bold;
+        cursor: pointer;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.4);
+        text-shadow: 0 1px 2px #000;
+        display: flex;
+        align-items: center;
+        gap: 4px;
+    }
+
+    .menu-btn:active {
+        transform: scale(0.98);
+    }
+
+    /* 上傳按鈕特別調色 */
+    #upload-btn {
+        background: linear-gradient(180deg, #e040fb 0%, #aa00ff 100%);
+    }
+
+    /* 隱藏的原始 file input */
+    #file-input {
+        display: none;
+    }
+
+    /* 下拉選單結構 */
+    #dropdown-box {
+        position: relative;
+    }
+
+    #map-dropdown {
+        display: none;
+        position: absolute;
+        top: calc(100% + 5px);
+        right: 0;
+        background: rgba(0, 0, 0, 0.9);
+        border: 2px solid #33b5e5;
+        border-radius: 8px;
+        padding: 5px 0;
+        width: 160px;
+        box-shadow: 0 4px 15px rgba(0,0,0,0.6);
+    }
+
+    .map-option {
+        padding: 10px 15px;
+        color: #fff;
+        font-size: 13px;
+        cursor: pointer;
+        transition: background 0.2s;
+        text-align: left;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+    }
+
+    .map-option:hover {
+        background: #33b5e5;
+        color: #000;
+    }
+
+    .map-option.active {
+        color: #ffcc00;
+        border-left: 3px solid #ffcc00;
+    }
+
+    /* === 底部升級選單 === */
+    #upgrade-panel {
+        position: absolute;
+        bottom: 20px;
+        left: 50%;
+        transform: translateX(-50%);
+        width: 90%;
+        max-width: 500px;
+        z-index: 3;
+        display: flex;
+        gap: 10px;
+    }
+
+    .upgrade-btn {
+        flex: 1;
+        background: linear-gradient(180deg, #4caf50 0%, #2e7d32 100%);
+        border: 2px solid #fff;
+        border-radius: 12px;
+        color: white;
+        padding: 12px 5px;
+        font-size: 14px;
+        font-weight: bold;
+        text-align: center;
+        cursor: pointer;
+        box-shadow: 0 4px 6px rgba(0,0,0,0.4);
+        text-shadow: 0 1px 2px #000;
+        transition: transform 0.1s;
+    }
+
+    .upgrade-btn:active {
+        transform: scale(0.95);
+    }
+
+    .upgrade-btn.disabled {
+        background: linear-gradient(180deg, #757575 0%, #424242 100%);
+        cursor: not-allowed;
+        opacity: 0.8;
+    }
+
+    .upgrade-btn .cost {
+        display: block;
+        color: #ffeb3b;
+        font-size: 12px;
+        margin-top: 2px;
+    }
+</style>
+</head>
+<body>
+
+<div id="game-wrapper">
+    <div id="top-hud">💰 金幣: <span id="gold-display">0</span></div>
+    
+    <div id="control-container">
+        <input type="file" id="file-input" accept="image/*">
+        <button class="menu-btn" id="upload-btn">➕ 自訂底圖</button>
+        
+        <div id="dropdown-box">
+            <button class="menu-btn" id="map-select-btn">🗺️ 更換戰場</button>
+            <div id="map-dropdown"></div>
+        </div>
+    </div>
+    
+    <div id="game-bg"></div>
+    <canvas id="fx-canvas"></canvas>
+    
+    <div id="upgrade-panel">
+        <div class="upgrade-btn" id="up-dmg">
+            🚀 武器升級
+            <span class="cost" id="dmg-cost">價錢: 50</span>
+        </div>
+        <div class="upgrade-btn" id="up-auto">
+            🤖 自動掛機
+            <span class="cost" id="auto-cost">價錢: 150</span>
+        </div>
+    </div>
+</div>
+
+<script>
+// 預設戰場配置清單（若找不到檔案會先顯示黑色，可透過自訂底圖按鈕直接蓋過去）
+const bgImages = [
+    { name: "琳達", url: "game_bg.jpg" },
+	{ name: "愛碼", url: "game_bg2.jpg" },
+    { name: "川普", url: "game_bg3.jpg" }
+
+];
+
+const bgLayer = document.getElementById('game-bg');
+const canvas = document.getElementById('fx-canvas');
+const ctx = canvas.getContext('2d');
+const goldDisplay = document.getElementById('gold-display');
+const mapSelectBtn = document.getElementById('map-select-btn');
+const mapDropdown = document.getElementById('map-dropdown');
+const uploadBtn = document.getElementById('upload-btn');
+const fileInput = document.getElementById('file-input');
+
+// 遊戲核心數據
+let gold = 0;
+let baseDamage = 1088;
+let dmgLevel = 1;
+let autoLevel = 0;
+let dmgCost = 50;
+let autoCost = 150;
+
+let damagePopups = [];
+let clickRings = [];
+let shakeIntensity = 0;
+
+// 百分比相對座標系統（已針對畫布自適應全螢幕做動態優化）
+const muzzle = { xPct: 0.525, yPct: 0.545 }; 
+const targets = [
+    { name: "左頭", xPct: 0.28, yPct: 0.32, radiusPct: 0.08 },
+    { name: "主頭", xPct: 0.50, yPct: 0.22, radiusPct: 0.09 },
+    { name: "右頭", xPct: 0.72, yPct: 0.30, radiusPct: 0.08 },
+    { name: "胸腔核心", xPct: 0.50, yPct: 0.42, radiusPct: 0.07 }
+];
+
+// --- 初始化底圖選擇按鈕選單 ---
+function initMapSelector() {
+    if(bgImages.length > 0) {
+        bgLayer.style.backgroundImage = `url('${bgImages[0].url}')`;
+    }
+
+    bgImages.forEach((img, index) => {
+        addMenuOption(img.name, img.url, index === 0);
+    });
+}
+
+// 輔助函式：動態新增選單選項
+function addMenuOption(name, url, isActive = false) {
+    const option = document.createElement('div');
+    option.className = `map-option ${isActive ? 'active' : ''}`;
+    option.innerText = name;
+    option.title = name;
+    option.addEventListener('click', (e) => {
+        e.stopPropagation();
+        bgLayer.style.backgroundImage = `url('${url}')`;
+        document.querySelectorAll('.map-option').forEach(opt => opt.classList.remove('active'));
+        option.classList.add('active');
+        mapDropdown.style.display = 'none';
+    });
+    mapDropdown.appendChild(option);
+}
+
+// 點擊更換戰場開關選單
+mapSelectBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const isShown = mapDropdown.style.display === 'block';
+    mapDropdown.style.display = isShown ? 'none' : 'block';
+});
+
+// 觸發隱藏的檔案選擇器
+uploadBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    fileInput.click();
+});
+
+// 處理使用者上傳的本機圖片
+fileInput.addEventListener('change', (e) => {
+    const file = e.target.files[0];
+    if (file) {
+        const reader = new FileReader();
+        reader.onload = function(event) {
+            const customImgUrl = event.target.result; // 這會產生本機的 base64 資料
+            
+            // 1. 立即套用成當前背景
+            bgLayer.style.backgroundImage = `url('${customImgUrl}')`;
+            
+            // 2. 將此自訂圖片做成新選項加入右上角選單中，方便切換回來
+            const customName = `自訂：${file.name}`;
+            addMenuOption(customName, customImgUrl, true);
+            
+            // 3. 把舊的選單選取狀態洗掉
+            document.querySelectorAll('.map-option').forEach(opt => {
+                if (opt.innerText !== customName) opt.classList.remove('active');
+            });
+        };
+        reader.readAsDataURL(file);
+    }
+});
+
+// 點擊其他地方時收起下拉選單
+document.addEventListener('click', () => {
+    mapDropdown.style.display = 'none';
+});
+
+function resizeGame() {
+    canvas.width = window.innerWidth;
+    canvas.height = window.innerHeight;
+}
+window.addEventListener('resize', resizeGame);
+resizeGame();
+
+// --- 升級邏輯系統 ---
+function updateUI() {
+    goldDisplay.innerText = Math.floor(gold);
+    
+    const upDmgBtn = document.getElementById('up-dmg');
+    document.getElementById('dmg-cost').innerText = `價錢: ${dmgCost}`;
+    if (gold < dmgCost) upDmgBtn.classList.add('disabled');
+    else upDmgBtn.classList.remove('disabled');
+
+    const upAutoBtn = document.getElementById('up-auto');
+    document.getElementById('auto-cost').innerText = autoLevel > 0 ? `Lv.${autoLevel} (價錢: ${autoCost})` : `價錢: ${autoCost}`;
+    if (gold < autoCost) upAutoBtn.classList.add('disabled');
+    else upAutoBtn.classList.remove('disabled');
+}
+
+document.getElementById('up-dmg').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (gold >= dmgCost) {
+        gold -= dmgCost;
+        baseDamage = Math.floor(baseDamage * 1.5);
+        dmgLevel++;
+        dmgCost = Math.floor(dmgCost * 1.8);
+        updateUI();
+    }
+});
+
+document.getElementById('up-auto').addEventListener('click', (e) => {
+    e.stopPropagation();
+    if (gold >= autoCost) {
+        gold -= autoCost;
+        autoLevel++;
+        autoCost = Math.floor(autoCost * 2.2);
+        updateUI();
+    }
+});
+
+// --- 自動掛機射擊 ---
+setInterval(() => {
+    if (autoLevel > 0) {
+        const randomTarget = targets[Math.floor(Math.random() * targets.length)];
+        const tX = canvas.width * randomTarget.xPct;
+        const tY = canvas.height * randomTarget.yPct;
+        shoot(tX + (Math.random()-0.5)*20, tY + (Math.random()-0.5)*20, true);
+    }
+}, 1000 / Math.max(1, autoLevel)); 
+
+// --- 渲染引擎 ---
+function gameLoop() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+    // 1. 畫面受擊震動
+    if (shakeIntensity > 0) {
+        const dx = (Math.random() - 0.5) * shakeIntensity;
+        const dy = (Math.random() - 0.5) * shakeIntensity;
+        bgLayer.style.transform = `translate(${dx}px, ${dy}px) scale(1.01)`;
+        shakeIntensity *= 0.8;
+        if (shakeIntensity < 0.5) {
+            shakeIntensity = 0;
+            bgLayer.style.transform = 'scale(1.01)';
+        }
+    }
+
+    // 2. 繪製開火閃光
+    if (shakeIntensity > 2) {
+        const mX = canvas.width * muzzle.xPct;
+        const mY = canvas.height * muzzle.yPct;
+        let flash = ctx.createRadialGradient(mX, mY, 2, mX, mY, 35);
+        flash.addColorStop(0, '#ffffff');
+        flash.addColorStop(0.2, '#ffea7a');
+        flash.addColorStop(0.6, 'rgba(255, 102, 0, 0.6)');
+        flash.addColorStop(1, 'transparent');
+        ctx.fillStyle = flash;
+        ctx.beginPath(); ctx.arc(mX, mY, 35, 0, Math.PI * 2); ctx.fill();
+    }
+
+    // 3. 繪製紅色點擊圈
+    clickRings.forEach((ring, index) => {
+        ctx.save();
+        ctx.strokeStyle = `rgba(255, 30, 30, ${ring.alpha})`;
+        ctx.shadowBlur = 10; ctx.shadowColor = '#ff0000';
+        ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.arc(ring.x, ring.y, ring.radius, 0, Math.PI * 2); ctx.stroke();
+        ctx.lineWidth = 1.5;
+        ctx.beginPath(); ctx.arc(ring.x, ring.y, ring.radius * 0.4, 0, Math.PI * 2); ctx.stroke();
+        ctx.restore();
+        ring.radius += 2.5; ring.alpha -= 0.05;
+        if (ring.alpha <= 0) clickRings.splice(index, 1);
+    });
+
+    // 4. 繪製黃色漸層數字
+    damagePopups.forEach((popup, index) => {
+        ctx.save();
+        ctx.translate(popup.x, popup.y);
+        ctx.scale(popup.scale, popup.scale);
+        ctx.font = 'italic 900 38px "Arial Black", Impact, sans-serif';
+        ctx.textAlign = 'center';
+        
+        ctx.strokeStyle = '#000000';
+        ctx.lineWidth = 7;
+        ctx.lineJoin = 'round';
+        ctx.strokeText(`-${popup.value}`, 0, 0);
+        
+        let textGrad = ctx.createLinearGradient(0, -25, 0, 10);
+        textGrad.addColorStop(0, '#fff6bd');
+        textGrad.addColorStop(0.4, '#ffcc00');
+        textGrad.addColorStop(1, '#ff5100');
+        ctx.fillStyle = textGrad;
+        ctx.fillText(`-${popup.value}`, 0, 0);
+        ctx.restore();
+
+        popup.x += popup.vx; popup.y += popup.vy;
+        popup.vy += 0.15; popup.scale -= 0.008; popup.life--;
+        if (popup.life <= 0) damagePopups.splice(index, 1);
+    });
+
+    updateUI();
+    requestAnimationFrame(gameLoop);
+}
+
+// --- 射擊事件核心偵測 ---
+function shoot(clickX, clickY, isAuto = false) {
+    shakeIntensity = 12;
+    clickRings.push({ x: clickX, y: clickY, radius: 12, alpha: 1.0 });
+
+    let isCrit = false;
+    let spawnX = clickX;
+    let spawnY = clickY - 30;
+    let finalDamage = baseDamage;
+
+    for (let target of targets) {
+        const tX = canvas.width * target.xPct;
+        const tY = canvas.height * target.yPct;
+        const tRadius = canvas.width * target.radiusPct;
+        const dist = Math.sqrt((clickX - tX)**2 + (clickY - tY)**2);
+
+        if (dist < tRadius) {
+            isCrit = true;
+            finalDamage = Math.floor(baseDamage * 2); 
+            spawnX = tX + (Math.random() - 0.5) * 20;
+            spawnY = tY - 40;
+            break;
+        }
+    }
+
+    gold += isCrit ? finalDamage * 0.15 : finalDamage * 0.1;
+
+    damagePopups.push({
+        x: spawnX,
+        y: spawnY,
+        vx: -1 - Math.random() * 2,
+        vy: -6 - Math.random() * 3,
+        value: finalDamage,
+        scale: isCrit ? 1.3 : 1.0,
+        life: 45
+    });
+}
+
+// 監聽手動點擊
+canvas.addEventListener('mousedown', (e) => {
+    const rect = canvas.getBoundingClientRect();
+    shoot(e.clientX - rect.left, e.clientY - rect.top);
+});
+canvas.addEventListener('touchstart', (e) => {
+    e.preventDefault();
+    const rect = canvas.getBoundingClientRect();
+    shoot(e.touches[0].clientX - rect.left, e.touches[0].clientY - rect.top);
+}, { passive: false });
+
+// 啟動
+initMapSelector();
+resizeGame();
+requestAnimationFrame(gameLoop);
+</script>
+</body>
+</html>
